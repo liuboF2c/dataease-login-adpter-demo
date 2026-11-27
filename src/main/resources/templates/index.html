@@ -6,11 +6,13 @@
 
     <script>
         function logoutDataEase(){
-            document.getElementsByTagName("iframe")[0].src = "/dataease/crossorigin/logout";
+            // 同域嵌入：直接清同源 localStorage（Nginx 在 /sso/ 托管 logout-template.html）
+            document.getElementsByTagName("iframe")[0].src = "/sso/logout-template.html";
         }
         function loginDataEase(){
             var xhr = new XMLHttpRequest();
-            var url = `/dataease`
+            // 相对路径：页面在 /sso-demo/ 下，请求 /sso-demo/dataease，由 Nginx 去前缀后转发给 demo
+            var url = `dataease`
             xhr.onreadystatechange = function () {
                 if (xhr.readyState == 4 && xhr.status == 200) {
                     const urlStr = xhr.response;
@@ -26,11 +28,12 @@
                         let token =  '{"c":'+timestamp+',"e":253402300799000,"v":"\\"'+params["token"]+'\\""}'
                         let custom_auth_logout_url =  '{"c":'+timestamp+',"e":253402300799000,"v":"\\"'+params["logout_url"]+'\\""}'
                         let exp =  '{"c":'+timestamp+',"e":253402300799000,"v":"\\"'+params["exp"]+'\\""}'
-                        localStorage.setItem("user.token", token);
-                        localStorage.setItem("user.exp", exp);
+                        // 2.10.21 及以上版本需要 de_v2_ 前缀
+                        localStorage.setItem("de_v2_user.token", token);
+                        localStorage.setItem("de_v2_user.exp", exp);
                         localStorage.setItem("custom_auth_logout_url",custom_auth_logout_url);
-                        // todo：替换成 DataEase 页面的访问地址
-                        window.location.href='https://a.fit2cloud.com/dataease';
+                        // 同域嵌入：登录后跳转到同源的 DataEase 页面
+                        window.location.href='/';
                     } catch (e) {
                         window.alert('Token 解析失败，请联系系统管理员！');
                     }

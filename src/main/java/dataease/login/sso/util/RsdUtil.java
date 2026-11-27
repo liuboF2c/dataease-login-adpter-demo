@@ -27,17 +27,62 @@ public class RsdUtil {
         }
     }
 
+    /**
+     * AES 解密 dekey 数据，自动兼容 DataEase 2.x 全版本：
+     * 1. ≥ 2.10.26：IV = SHA-256(aesKey) 前 16 字节（后端 RsaUtils.deriveIv）
+     * 2. ≤ 2.10.25：固定零 IV（IV_KEY）
+     * 解密结果必须是合法 Base64（明文为 RSA 公钥串），以此校验方案是否正确
+     */
     public static String aesDecrypt(String word, String keyStr) {
+        byte[] encrypted = Base64.getDecoder().decode(word);
+        SecretKeySpec keySpec = new SecretKeySpec(keyStr.getBytes(java.nio.charset.StandardCharsets.UTF_8), "AES");
+
+        // 方案一：≥ 2.10.26 的派生 IV
+        String result = tryAesCbcDecrypt(encrypted, keySpec, deriveIv(keyStr));
+        if (isValidBase64(result)) {
+            return result;
+        }
+
+        // 方案二：≤ 2.10.25 的固定零 IV
+        result = tryAesCbcDecrypt(encrypted, keySpec, IV_KEY.getBytes());
+        if (isValidBase64(result)) {
+            return result;
+        }
+
+        throw new RuntimeException(
+                "aesDecrypt failed: 无法用任何已知 IV 方案（deriveIv / 固定零 IV）解密 dekey 数据，请确认 DataEase 版本与接口返回格式");
+    }
+
+    private static byte[] deriveIv(String key) {
         try {
-            SecretKeySpec keySpec = new SecretKeySpec(keyStr.getBytes("UTF-8"), "AES");
-            IvParameterSpec ivSpec = new IvParameterSpec("0000000000000000".getBytes("UTF-8"));
-            Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5PADDING");
-            cipher.init(Cipher.DECRYPT_MODE, keySpec, ivSpec);
-            byte[] decrypted = cipher.doFinal(Base64.getDecoder().decode(word));
-            return new String(decrypted, "UTF-8");
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] iv = new byte[16];
+            System.arraycopy(digest.digest(key.getBytes("UTF-8")), 0, iv, 0, 16);
+            return iv;
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static String tryAesCbcDecrypt(byte[] encrypted, SecretKeySpec keySpec, byte[] iv) {
+        try {
+            Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5PADDING");
+            cipher.init(Cipher.DECRYPT_MODE, keySpec, new IvParameterSpec(iv));
+            return new String(cipher.doFinal(encrypted), "UTF-8");
+        } catch (Exception e) {
             return null;
+        }
+    }
+
+    private static boolean isValidBase64(String s) {
+        if (s == null || s.isEmpty()) {
+            return false;
+        }
+        try {
+            Base64.getDecoder().decode(s);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 

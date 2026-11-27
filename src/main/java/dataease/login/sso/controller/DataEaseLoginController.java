@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -31,11 +32,15 @@ public class DataEaseLoginController {
     /**
      * 填写DataEase的nginx代理访问地址
      */
-    private static String dataeaseEndpoint = "http://10.1.13.137:8000/";
+    private static String dataeaseEndpoint = "http://localhost:8100/";
+    /**
+     * 浏览器访问 DataEase 的地址（跨域嵌入时为 Nginx HTTPS 地址，用于 /sso/login-template.html 跳转）
+     */
+    private static String browserEndpoint = "https://localhost:9443/";
     /**
      * 填写被嵌入系统的会回调地址
      */
-    private static String redictUrlEndpoint = "https://www.fit2cloud.com/";
+    private static String redictUrlEndpoint = "http://localhost:9080/sso-demo/";
     /**
      * 模拟登陆要使用的用户
      */
@@ -43,12 +48,13 @@ public class DataEaseLoginController {
     /**
      * 模拟登陆用户密码
      */
-    private static String PASSWORD = "DataEase@123456";
+    private static String PASSWORD = "DataEase@123";
 
     private static final String PK_SEPARATOR = "-pk_separator-";
     private static HttpClientConfig config;
 
     @GetMapping("/dataease")
+    @ResponseBody
     public String dataease() throws Exception {
         JSONObject result = getToken();
         result.put("logout_url", redictUrlEndpoint);
@@ -60,7 +66,7 @@ public class DataEaseLoginController {
         JSONObject result = getToken();
         String token = result.getString("token");
         String exp = result.getString("exp");
-        return "redirect:" + dataeaseEndpoint + "/sso/login-template.html?token=" + token + "&exp=" + exp + "&logout_url=" + redictUrlEndpoint;
+        return "redirect:" + browserEndpoint + "/sso/login-template.html?token=" + token + "&exp=" + exp + "&logout_url=" + redictUrlEndpoint;
     }
 
     /**
@@ -68,7 +74,7 @@ public class DataEaseLoginController {
      */
     @RequestMapping("/dataease/crossorigin/logout")
     public String logoutCrossOriginDataEase(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return "redirect:" + dataeaseEndpoint + "/sso/logout-template.html";
+        return "redirect:" + browserEndpoint + "/sso/logout-template.html";
     }
 
     /**
@@ -89,7 +95,13 @@ public class DataEaseLoginController {
                 "  \"pwd\": \"" + password + "\"\n" +
                 "}";
         String result = HttpClientUtil.post(dataeaseEndpoint + "/de2api/login/localLogin", body);
-        return JSONObject.parseObject(result).getJSONObject("data");
+        JSONObject resp = JSONObject.parseObject(result);
+        JSONObject data = resp.getJSONObject("data");
+        if (data == null) {
+            // 登录失败：把 DataEase 返回的真实错误抛出来，避免 NPE 掩盖问题
+            throw new RuntimeException("模拟登录失败，DataEase 返回: " + result);
+        }
+        return data;
     }
 
     private static String getDataEaseKey() throws Exception {
