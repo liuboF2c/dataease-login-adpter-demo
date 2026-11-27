@@ -1,3 +1,5 @@
+适配 v2.10.21+ 版本
+
 ## 同域模拟登录使用方式
 > 1. 修改 DataEaseLoginController 中的相关变量
 > 2. 修改本地 hosts，使本服务与 DataEase 处于同一域名下
